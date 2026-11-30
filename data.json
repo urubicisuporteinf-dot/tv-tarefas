@@ -73,16 +73,23 @@
       "title": "Limpar Área da Amora",
       "kid": "k2",
       "days": [
-        0,
         1,
-        2,
         3,
+        5
+      ],
+      "active": true
+    },
+    {
+      "id": "tmx2pjucx",
+      "title": "Limpar Área da Amora",
+      "kid": "k1",
+      "days": [
+        2,
         4,
-        5,
         6
       ],
       "active": true
     }
   ],
-  "updatedAt": "2026-11-30T03:11:54.895Z"
+  "updatedAt": "2026-11-30T03:28:37.726Z"
 }
