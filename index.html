@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarefas da TV</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #181c26;
+    --card2: #202634;
+    --border: rgba(255,255,255,0.09);
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px 14px 72px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 1.35rem; }
+  .sub { color: var(--muted); font-size: 0.88rem; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--card); padding: 5px; border-radius: 14px; border: 1px solid var(--border); }
+  .tabs button {
+    flex: 1; padding: 10px 8px; border: 0; border-radius: 10px;
+    background: transparent; color: var(--muted); font-weight: 600; font-size: 0.95rem; cursor: pointer;
+  }
+  .tabs button.active { background: var(--card2); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 16px; margin-bottom: 14px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 1.05rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge { font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; background: rgba(56,189,248,0.15); color: var(--accent); font-weight: 600; }
+  .badge.ok { background: rgba(52,211,153,0.16); color: var(--ok); }
+  .progress-bar { height: 10px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin: 10px 0 4px; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); width: 0%; transition: width .25s; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 12px; border-radius: 12px; background: var(--card2); margin-bottom: 8px;
+    border: 1px solid var(--border);
+  }
+  .row:last-child { margin-bottom: 0; }
+  .row.done { border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.09); }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title { font-weight: 600; word-break: break-word; }
+  .row.done .row-title { text-decoration: line-through; color: #d1fae5; }
+  .row-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+  .btn {
+    border: 0; border-radius: 10px; padding: 9px 13px; font-weight: 600; font-size: 0.9rem;
+    cursor: pointer; background: var(--card2); color: var(--text); border: 1px solid var(--border);
+  }
+  .btn.primary { background: var(--accent); color: #082032; border: 0; }
+  .btn.ok { background: var(--ok); color: #052e1e; border: 0; }
+  .btn.danger { background: rgba(248,113,113,0.15); color: var(--danger); border-color: rgba(248,113,113,0.3); }
+  .btn.sm { padding: 6px 9px; font-size: 0.82rem; border-radius: 8px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: #10131b; color: var(--text); font-size: 0.95rem;
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 5px; }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .day-btn {
+    padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: #10131b; color: var(--muted); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+  }
+  .day-btn.on { background: rgba(56,189,248,0.2); border-color: var(--accent); color: var(--text); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .inline { display: flex; gap: 8px; align-items: center; }
+  .inline input { flex: 1; }
+  .msg { padding: 10px 12px; border-radius: 10px; font-size: 0.88rem; margin-bottom: 12px; display: none; }
+  .msg.show { display: block; }
+  .msg.ok { background: rgba(52,211,153,0.15); border: 1px solid rgba(52,211,153,0.35); color: #a7f3d0; }
+  .msg.err { background: rgba(248,113,113,0.15); border: 1px solid rgba(248,113,113,0.35); color: #fecaca; }
+  .msg.warn { background: rgba(251,191,36,0.15); border: 1px solid rgba(251,191,36,0.35); color: #fde68a; }
+  .hidden { display: none !important; }
+  .save-bar {
+    position: sticky; bottom: 12px; z-index: 10; background: #142230; border: 1px solid rgba(56,189,248,0.45);
+    border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+  }
+  ol.steps { padding-left: 18px; margin: 8px 0 0; font-size: 0.88rem; color: var(--muted); }
+  ol.steps li { margin-bottom: 6px; }
+  code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 5px; font-size: 0.86em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Tarefas da TV</h1>
+      <div class="sub" id="todayLabel">Carregando...</div>
+    </div>
+    <button class="btn" id="refreshBtn" onclick="loadAll(true)">Atualizar</button>
+  </header>
+
+  <div class="tabs">
+    <button id="tabHoje" class="active" onclick="showTab('hoje')">Hoje</button>
+    <button id="tabEditar" onclick="showTab('editar')">Editar Tarefas</button>
+    <button id="tabConfig" onclick="showTab('config')">Configurar</button>
+  </div>
+
+  <div id="alert" class="msg"></div>
+
+  <section id="viewHoje">
+    <div class="card">
+      <h2>Progresso de hoje <span class="badge" id="progressBadge">0 / 0</span></h2>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="sub" id="syncInfo"></div>
+    </div>
+    <div id="todayList"></div>
+  </section>
+
+  <section id="viewEditar" class="hidden">
+    <div class="card">
+      <h2>Filhos</h2>
+      <div id="kidsList"></div>
+      <div class="inline" style="margin-top:10px">
+        <input type="text" id="newKidName" placeholder="Nome do filho (ex.: Pedro)">
+        <button class="btn primary" onclick="addKid()">Adicionar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="taskFormTitle">Nova tarefa</h2>
+      <label for="taskTitleInput">Descrição da tarefa</label>
+      <input type="text" id="taskTitleInput" placeholder="Ex.: Arrumar o quarto">
+      <label for="taskKidSelect">Para quem</label>
+      <select id="taskKidSelect"></select>
+      <label>Dias da semana</label>
+      <div class="actions" style="margin-bottom:6px">
+        <button type="button" class="btn sm" onclick="presetDays([0,1,2,3,4,5,6])">Todos os dias</button>
+        <button type="button" class="btn sm" onclick="presetDays([1,2,3,4,5])">Seg–Sex</button>
+        <button type="button" class="btn sm" onclick="presetDays([0,6])">Fim de semana</button>
+      </div>
+      <div class="days" id="daysPicker"></div>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn primary" id="saveTaskBtn" onclick="submitTaskForm()">Adicionar tarefa</button>
+        <button class="btn hidden" id="cancelEditBtn" onclick="cancelEditTask()">Cancelar edição</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Todas as tarefas</h2>
+      <div id="allTasksList"></div>
+    </div>
+
+    <div id="dirtyBar" class="save-bar hidden">
+      <span>Você tem alterações não salvas no GitHub.</span>
+      <button class="btn ok" id="pushDataBtn" onclick="saveDataToGitHub()">Salvar no GitHub</button>
+    </div>
+  </section>
+
+  <section id="viewConfig" class="hidden">
+    <div class="card">
+      <h2>Conexão com o GitHub</h2>
+      <label for="cfgRepo">Repositório (usuário/repositório)</label>
+      <input type="text" id="cfgRepo" placeholder="urubicisuporteinf-dot/tv-tarefas">
+      <label for="cfgToken">GitHub Fine-grained Token (salvo só neste navegador)</label>
+      <div class="inline">
+        <input type="password" id="cfgToken" placeholder="github_pat_...">
+        <button class="btn" type="button" onclick="toggleTokenVis()">Mostrar</button>
+      </div>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn primary" onclick="saveConfig()">Salvar e testar</button>
+        <button class="btn danger" onclick="clearToken()">Limpar token</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Como criar seu token do GitHub</h2>
+      <ol class="steps">
+        <li>Abra <strong>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong>.</li>
+        <li>Clique em <strong>Generate new token</strong>, dê um nome (ex.: <code>tv-tarefas</code>) e escolha expiração (ex.: 1 ano).</li>
+        <li>Em <strong>Repository access</strong>, selecione <strong>Only select repositories</strong> e marque apenas <code>tv-tarefas</code>.</li>
+        <li>Em <strong>Permissions → Repository permissions → Contents</strong>, marque <strong>Read and write</strong>.</li>
+        <li>Gere o token e cole acima (e também em <code>tasks_token=</code> no computador da TV, se quiser ver as marcações da TV aqui no celular).</li>
+      </ol>
+    </div>
+  </section>
+</div>
+
+<script>
+const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DAY_FULL = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const MONTH_NAMES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+let data = { kids: [], tasks: [] };
+let status = { date: todayStr(), done: {} };
+let dataSha = null;
+let statusSha = null;
+let dirty = false;
+let editingTaskId = null;
+let formDays = [0, 1, 2, 3, 4, 5, 6];
+
+function todayStr() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + m + '-' + day;
+}
+
+function defaultRepo() {
+  const host = location.hostname || '';
+  if (host.endsWith('.github.io')) {
+    const owner = host.split('.')[0];
+    const parts = location.pathname.split('/').filter(Boolean);
+    if (owner && parts.length) return owner + '/' + parts[0];
+  }
+  return 'urubicisuporteinf-dot/tv-tarefas';
+}
+
+function getCfg() {
+  return {
+    repo: localStorage.getItem('tvt.repo') || defaultRepo(),
+    token: localStorage.getItem('tvt.token') || ''
+  };
+}
+
+function showMsg(text, kind) {
+  const el = document.getElementById('alert');
+  el.textContent = text;
+  el.className = 'msg show ' + (kind || 'ok');
+}
+function hideMsg() { document.getElementById('alert').className = 'msg'; }
+
+function showTab(name) {
+  ['hoje', 'editar', 'config'].forEach(t => {
+    document.getElementById('view' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== name);
+    document.getElementById('tab' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === name);
+  });
+}
+
+function b64EncodeUnicode(str) {
+  return btoa(unescape(encodeURIComponent(str)));
+}
+function b64DecodeUnicode(b64) {
+  return decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
+}
+
+async function ghGetFile(path) {
+  const cfg = getCfg();
+  const headers = { 'Accept': 'application/vnd.github+json' };
+  if (cfg.token) headers['Authorization'] = 'Bearer ' + cfg.token;
+  const res = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${path}?t=${Date.now()}`, { headers });
+  if (!res.ok) throw new Error(`Erro ${res.status} ao ler ${path}`);
+  const j = await res.json();
+  return { sha: j.sha, json: JSON.parse(b64DecodeUnicode(j.content)) };
+}
+
+async function ghPutFile(path, obj, sha, message) {
+  const cfg = getCfg();
+  if (!cfg.token) throw new Error('Configure seu Token do GitHub na aba Configurar para salvar.');
+  const body = {
+    message,
+    content: b64EncodeUnicode(JSON.stringify(obj, null, 2) + '\n')
+  };
+  if (sha) body.sha = sha;
+  const res = await fetch(`https://api.github.com/repos/${cfg.repo}/contents/${path}`, {
+    method: 'PUT',
+    headers: {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + cfg.token,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Erro ${res.status} ao salvar ${path}`);
+  }
+  const j = await res.json();
+  return j.content.sha;
+}
+
+async function loadAll(manual) {
+  if (manual) hideMsg();
+  const d = new Date();
+  document.getElementById('todayLabel').textContent = `${DAY_FULL[d.getDay()]}, ${d.getDate()} de ${MONTH_NAMES[d.getMonth()]}`;
+  const cfg = getCfg();
+  document.getElementById('cfgRepo').value = cfg.repo;
+  document.getElementById('cfgToken').value = cfg.token;
+  try {
+    const [df, sf] = await Promise.all([ghGetFile('data.json'), ghGetFile('status.json')]);
+    data = df.json;
+    dataSha = df.sha;
+    status = sf.json;
+    statusSha = sf.sha;
+    if (status.date !== todayStr()) {
+      status = { date: todayStr(), done: {} };
+    }
+    dirty = false;
+    document.getElementById('syncInfo').textContent = `Sincronizado com ${cfg.repo} às ${new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}`;
+    if (manual) showMsg('Atualizado!', 'ok');
+  } catch (e) {
+    try {
+      const r1 = await fetch('./data.json?t=' + Date.now());
+      if (r1.ok) data = await r1.json();
+      const r2 = await fetch('./status.json?t=' + Date.now());
+      if (r2.ok) status = await r2.json();
+      if (status.date !== todayStr()) status = { date: todayStr(), done: {} };
+      document.getElementById('syncInfo').textContent = 'Leitura local (configure repositório/token na aba Configurar).';
+    } catch (_) {
+      showMsg(e.message, 'warn');
+    }
+  }
+  renderAll();
+}
+
+function todayTasks() {
+  const dow = new Date().getDay();
+  return (data.tasks || []).filter(t => t.active !== false && (!t.days || !t.days.length || t.days.includes(dow)));
+}
+
+function kidName(kidId) {
+  if (kidId === 'shared') return 'Em conjunto';
+  const k = (data.kids || []).find(x => x.id === kidId);
+  return k ? k.name : 'Sem responsável';
+}
+
+function renderToday() {
+  const list = todayTasks();
+  const doneMap = (status.date === todayStr() && status.done) ? status.done : {};
+  let doneCount = 0;
+  list.forEach(t => { if (doneMap[t.id]) doneCount++; });
+  const badge = document.getElementById('progressBadge');
+  badge.textContent = `${doneCount} / ${list.length}`;
+  badge.className = 'badge' + (list.length && doneCount === list.length ? ' ok' : '');
+  document.getElementById('progressFill').style.width = list.length ? Math.round((doneCount / list.length) * 100) + '%' : '0%';
+
+  const groups = [{ id: 'shared', title: 'Em conjunto' }].concat((data.kids || []).map(k => ({ id: k.id, title: k.name })));
+  const holder = document.getElementById('todayList');
+  holder.innerHTML = '';
+  const hasToken = !!getCfg().token;
+
+  groups.forEach(g => {
+    const items = list.filter(t => t.kid === g.id);
+    if (!items.length) return;
+    const card = document.createElement('div');
+    card.className = 'card';
+    const gDone = items.filter(t => !!doneMap[t.id]).length;
+    card.innerHTML = `<h2>${esc(g.title)} <span class="badge ${gDone === items.length ? 'ok' : ''}">${gDone} / ${items.length}</span></h2>`;
+    items.forEach(t => {
+      const time = doneMap[t.id];
+      const row = document.createElement('div');
+      row.className = 'row' + (time ? ' done' : '');
+      row.innerHTML = `<div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${time ? 'Concluída às ' + esc(time) : 'Pendente'}</div></div>`;
+      if (hasToken) {
+        const b = document.createElement('button');
+        b.className = 'btn sm ' + (time ? '' : 'ok');
+        b.textContent = time ? 'Desfazer' : 'Feita';
+        b.onclick = () => toggleDoneFromPhone(t.id);
+        row.appendChild(b);
+      }
+      card.appendChild(row);
+    });
+    holder.appendChild(card);
+  });
+
+  if (!list.length) {
+    holder.innerHTML = '<div class="card"><div class="sub">Nenhuma tarefa programada para hoje.</div></div>';
+  }
+}
+
+async function toggleDoneFromPhone(taskId) {
+  try {
+    const sf = await ghGetFile('status.json');
+    status = sf.json;
+    statusSha = sf.sha;
+  } catch (_) {}
+  const today = todayStr();
+  if (status.date !== today) status = { date: today, done: {} };
+  if (!status.done) status.done = {};
+  if (status.done[taskId]) delete status.done[taskId];
+  else status.done[taskId] = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  renderToday();
+  try {
+    statusSha = await ghPutFile('status.json', status, statusSha, 'Atualiza status de tarefas');
+    showMsg('Status atualizado no GitHub.', 'ok');
+  } catch (e) {
+    showMsg(e.message, 'err');
+  }
+}
+
+function markDirty() {
+  dirty = true;
+  document.getElementById('dirtyBar').classList.remove('hidden');
+}
+
+function renderKids() {
+  const holder = document.getElementById('kidsList');
+  holder.innerHTML = '';
+  (data.kids || []).forEach((k, idx) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const inp = document.createElement('input');
+    inp.value = k.name;
+    inp.onchange = () => {
+      const v = inp.value.trim();
+      if (v) { k.name = v; markDirty(); renderAll(); }
+      else inp.value = k.name;
+    };
+    row.appendChild(inp);
+    const del = document.createElement('button');
+    del.className = 'btn sm danger';
+    del.textContent = 'Remover';
+    del.onclick = () => {
+      if (!confirm(`Remover "${k.name}"? As tarefas dele passarão para "Em conjunto".`)) return;
+      (data.tasks || []).forEach(t => { if (t.kid === k.id) t.kid = 'shared'; });
+      data.kids.splice(idx, 1);
+      markDirty();
+      renderAll();
+    };
+    row.appendChild(del);
+    holder.appendChild(row);
+  });
+
+  const sel = document.getElementById('taskKidSelect');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="shared">Em conjunto (todos)</option>';
+  (data.kids || []).forEach(k => {
+    const opt = document.createElement('option');
+    opt.value = k.id;
+    opt.textContent = k.name;
+    sel.appendChild(opt);
+  });
+  if (prev) sel.value = prev;
+}
+
+function addKid() {
+  const inp = document.getElementById('newKidName');
+  const name = inp.value.trim();
+  if (!name) return;
+  data.kids.push({ id: 'k' + Date.now().toString(36), name });
+  inp.value = '';
+  markDirty();
+  renderAll();
+}
+
+function renderDaysPicker() {
+  const holder = document.getElementById('daysPicker');
+  holder.innerHTML = '';
+  DAY_NAMES.forEach((lbl, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'day-btn' + (formDays.includes(idx) ? ' on' : '');
+    b.textContent = lbl;
+    b.onclick = () => {
+      if (formDays.includes(idx)) formDays = formDays.filter(d => d !== idx);
+      else formDays = formDays.concat([idx]).sort();
+      renderDaysPicker();
+    };
+    holder.appendChild(b);
+  });
+}
+
+function presetDays(days) {
+  formDays = days.slice();
+  renderDaysPicker();
+}
+
+function submitTaskForm() {
+  const title = document.getElementById('taskTitleInput').value.trim();
+  if (!title) { showMsg('Digite a descrição da tarefa.', 'warn'); return; }
+  const kid = document.getElementById('taskKidSelect').value || 'shared';
+  const days = formDays.length ? formDays.slice() : [0,1,2,3,4,5,6];
+
+  if (editingTaskId) {
+    const t = data.tasks.find(x => x.id === editingTaskId);
+    if (t) { t.title = title; t.kid = kid; t.days = days; }
+    cancelEditTask();
+  } else {
+    data.tasks.push({ id: 't' + Date.now().toString(36), title, kid, days, active: true });
+    document.getElementById('taskTitleInput').value = '';
+  }
+  markDirty();
+  renderAll();
+}
+
+function startEditTask(id) {
+  const t = data.tasks.find(x => x.id === id);
+  if (!t) return;
+  editingTaskId = id;
+  document.getElementById('taskFormTitle').textContent = 'Editar tarefa';
+  document.getElementById('saveTaskBtn').textContent = 'Aplicar alteração';
+  document.getElementById('cancelEditBtn').classList.remove('hidden');
+  document.getElementById('taskTitleInput').value = t.title;
+  document.getElementById('taskKidSelect').value = t.kid || 'shared';
+  formDays = (t.days && t.days.length) ? t.days.slice() : [0,1,2,3,4,5,6];
+  renderDaysPicker();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelEditTask() {
+  editingTaskId = null;
+  document.getElementById('taskFormTitle').textContent = 'Nova tarefa';
+  document.getElementById('saveTaskBtn').textContent = 'Adicionar tarefa';
+  document.getElementById('cancelEditBtn').classList.add('hidden');
+  document.getElementById('taskTitleInput').value = '';
+  formDays = [0,1,2,3,4,5,6];
+  renderDaysPicker();
+}
+
+function formatDays(days) {
+  if (!days || days.length === 7 || !days.length) return 'Todos os dias';
+  return days.map(d => DAY_NAMES[d]).join(', ');
+}
+
+function renderAllTasks() {
+  const holder = document.getElementById('allTasksList');
+  holder.innerHTML = '';
+  if (!data.tasks.length) {
+    holder.innerHTML = '<div class="sub">Nenhuma tarefa cadastrada.</div>';
+    return;
+  }
+  data.tasks.forEach((t, idx) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const active = t.active !== false;
+    row.innerHTML = `<div class="row-main"><div class="row-title">${esc(t.title)} ${active ? '' : '<span class="badge">Pausada</span>'}</div><div class="row-meta">${esc(kidName(t.kid))} · ${esc(formatDays(t.days))}</div></div>`;
+    const acts = document.createElement('div');
+    acts.className = 'actions';
+    const up = mkBtn('↑', () => moveTask(idx, -1), idx === 0);
+    const dn = mkBtn('↓', () => moveTask(idx, 1), idx === data.tasks.length - 1);
+    const tog = mkBtn(active ? 'Pausar' : 'Ativar', () => { t.active = !active; markDirty(); renderAll(); });
+    const ed = mkBtn('Editar', () => startEditTask(t.id));
+    const del = mkBtn('Excluir', () => { data.tasks.splice(idx, 1); markDirty(); renderAll(); }, false, 'danger');
+    [up, dn, tog, ed, del].forEach(b => acts.appendChild(b));
+    row.appendChild(acts);
+    holder.appendChild(row);
+  });
+}
+
+function mkBtn(txt, fn, disabled, cls) {
+  const b = document.createElement('button');
+  b.className = 'btn sm ' + (cls || '');
+  b.textContent = txt;
+  b.disabled = !!disabled;
+  b.onclick = fn;
+  return b;
+}
+
+function moveTask(idx, d) {
+  const n = idx + d;
+  if (n < 0 || n >= data.tasks.length) return;
+  const tmp = data.tasks[idx];
+  data.tasks[idx] = data.tasks[n];
+  data.tasks[n] = tmp;
+  markDirty();
+  renderAll();
+}
+
+async function saveDataToGitHub() {
+  const btn = document.getElementById('pushDataBtn');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+  try {
+    data.updatedAt = new Date().toISOString();
+    try {
+      const latest = await ghGetFile('data.json');
+      dataSha = latest.sha;
+    } catch (_) {}
+    dataSha = await ghPutFile('data.json', data, dataSha, 'Atualiza tarefas da TV');
+    dirty = false;
+    document.getElementById('dirtyBar').classList.add('hidden');
+    showMsg('Tarefas salvas no GitHub! A TV atualizará automaticamente.', 'ok');
+  } catch (e) {
+    showMsg(e.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar no GitHub';
+  }
+}
+
+function toggleTokenVis() {
+  const inp = document.getElementById('cfgToken');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+async function saveConfig() {
+  const repo = document.getElementById('cfgRepo').value.trim();
+  const token = document.getElementById('cfgToken').value.trim();
+  if (repo) localStorage.setItem('tvt.repo', repo);
+  if (token) localStorage.setItem('tvt.token', token);
+  else localStorage.removeItem('tvt.token');
+  await loadAll(true);
+}
+
+function clearToken() {
+  localStorage.removeItem('tvt.token');
+  document.getElementById('cfgToken').value = '';
+  showMsg('Token removido deste navegador.', 'ok');
+  renderToday();
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderAll() {
+  renderKids();
+  renderDaysPicker();
+  renderToday();
+  renderAllTasks();
+  document.getElementById('dirtyBar').classList.toggle('hidden', !dirty);
+}
+
+loadAll(false);
+</script>
+</body>
+</html>

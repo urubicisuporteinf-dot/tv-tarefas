@@ -1,0 +1,37 @@
+{
+  "kids": [
+    { "id": "k1", "name": "Filho 1" },
+    { "id": "k2", "name": "Filho 2" }
+  ],
+  "tasks": [
+    {
+      "id": "t1",
+      "title": "Arrumar o quarto",
+      "kid": "k1",
+      "days": [0, 1, 2, 3, 4, 5, 6],
+      "active": true
+    },
+    {
+      "id": "t2",
+      "title": "Ler 10 páginas de um livro",
+      "kid": "k2",
+      "days": [0, 1, 2, 3, 4, 5, 6],
+      "active": true
+    },
+    {
+      "id": "t3",
+      "title": "Limpar a área do cachorro",
+      "kid": "shared",
+      "days": [0, 1, 2, 3, 4, 5, 6],
+      "active": true
+    },
+    {
+      "id": "t4",
+      "title": "Fazer a lição de casa",
+      "kid": "shared",
+      "days": [1, 2, 3, 4, 5],
+      "active": true
+    }
+  ],
+  "updatedAt": "2026-11-29T23:10:00-03:00"
+}
