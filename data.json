@@ -8,6 +8,16 @@
       "id": "k2",
       "name": "Alice",
       "color": "pink"
+    },
+    {
+      "id": "kmx2qtfz4",
+      "name": "Mamãe",
+      "color": "purple"
+    },
+    {
+      "id": "kmx2qtm05",
+      "name": "Papai",
+      "color": "teal"
     }
   ],
   "tasks": [
@@ -107,5 +117,5 @@
       "active": true
     }
   ],
-  "updatedAt": "2026-11-30T03:56:31.793Z"
+  "updatedAt": "2026-11-30T04:03:38.924Z"
 }
