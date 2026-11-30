@@ -106,14 +106,16 @@
     border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 0.95rem; font-weight: 500;
   }
   .notice-box strong { color: #fbbf24; margin-right: 6px; }
-  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-top: 10px; }
   .photo-card {
     background: var(--card2); border: 1px solid var(--border); border-radius: 12px;
     overflow: hidden; display: flex; flex-direction: column;
   }
-  .photo-card img { width: 100%; height: 112px; object-fit: cover; background: #0c0e14; display: block; }
-  .photo-meta { padding: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.78rem; color: var(--muted); }
-  .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .photo-card img { width: 100%; height: 118px; object-fit: cover; background: #0c0e14; display: block; }
+  .photo-meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+  .photo-name { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo-sub { font-size: 0.76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo-actions { display: flex; gap: 6px; justify-content: flex-end; }
   input[type="file"] { padding: 8px; cursor: pointer; }
 </style>
 </head>
@@ -201,6 +203,11 @@
       <div class="sub">Repositório privado: <code id="photosRepoLabel">urubicisuporteinf-dot/tv-fotos</code>. As imagens são reduzidas automaticamente para até 1920×1080 antes de enviar.</div>
       <label for="photoInput">Escolher fotos do aparelho</label>
       <input type="file" id="photoInput" accept="image/*" multiple>
+      <label for="photoTitleInput">Título / Legenda (opcional — aparece no card da TV)</label>
+      <div class="inline" style="flex-wrap:wrap">
+        <input type="text" id="photoTitleInput" placeholder="Título (ex.: Passeio na Serra)" style="min-width:180px">
+        <input type="text" id="photoCaptionInput" placeholder="Legenda (ex.: Fim de semana em família)" style="min-width:180px">
+      </div>
       <div class="actions" style="margin-top:12px">
         <button class="btn primary" id="uploadPhotosBtn" onclick="uploadSelectedPhotos()">Enviar para o GitHub</button>
         <button class="btn" type="button" onclick="loadPhotos(true)">Atualizar lista</button>
@@ -209,7 +216,7 @@
     </div>
 
     <div class="card">
-      <h2>Fotos no descanso de tela</h2>
+      <h2>Fotos na TV e descanso de tela</h2>
       <div id="photosGrid" class="photo-grid"></div>
       <div id="photosEmpty" class="sub">Nenhuma foto enviada ainda.</div>
     </div>
@@ -741,6 +748,12 @@ function clearNotice() {
 }
 
 let photoItems = [];
+let photoMeta = {};
+let photoMetaSha = null;
+
+function photoTitleOf(name) {
+  return String(name || '').replace(/^\d+_/, '').replace(/\.(jpe?g|png|webp)$/i, '').replace(/[_-]+/g, ' ').trim() || 'Foto';
+}
 
 async function ghPhotoReq(method, path, bodyObj) {
   const cfg = getCfg();
@@ -760,6 +773,36 @@ async function ghPhotoReq(method, path, bodyObj) {
   return res;
 }
 
+async function loadPhotoMeta() {
+  try {
+    const res = await ghPhotoReq('GET', 'fotos/meta.json');
+    if (res.ok) {
+      const j = await res.json();
+      photoMetaSha = j.sha;
+      photoMeta = j.content ? JSON.parse(b64DecodeUnicode(j.content)) : {};
+      if (!photoMeta || typeof photoMeta !== 'object') photoMeta = {};
+      return;
+    }
+  } catch (_) {}
+  photoMeta = {};
+  photoMetaSha = null;
+}
+
+async function savePhotoMeta(message) {
+  const body = {
+    message: message || 'Atualiza títulos das fotos',
+    content: b64EncodeUnicode(JSON.stringify(photoMeta, null, 2) + '\n')
+  };
+  if (photoMetaSha) body.sha = photoMetaSha;
+  const res = await ghPhotoReq('PUT', 'fotos/meta.json', body);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Erro ${res.status} ao salvar títulos`);
+  }
+  const j = await res.json();
+  photoMetaSha = j.content.sha;
+}
+
 async function loadPhotos(manual) {
   const cfg = getCfg();
   document.getElementById('photosRepoLabel').textContent = cfg.photosRepo;
@@ -768,6 +811,8 @@ async function loadPhotos(manual) {
   const badge = document.getElementById('photosCountBadge');
   if (!cfg.token) {
     photoItems = [];
+    photoMeta = {};
+    photoMetaSha = null;
     grid.innerHTML = '';
     badge.textContent = '0';
     empty.textContent = 'Configure seu Token do GitHub na aba Configurar para ver e enviar fotos.';
@@ -780,6 +825,8 @@ async function loadPhotos(manual) {
     const res = await ghPhotoReq('GET', 'fotos');
     if (res.status === 404) {
       photoItems = [];
+      photoMeta = {};
+      photoMetaSha = null;
       renderPhotosGrid();
       if (manual) showMsg('Nenhuma foto ainda no repositório.', 'ok');
       return;
@@ -789,6 +836,9 @@ async function loadPhotos(manual) {
       throw new Error(err.message || `Erro ${res.status} ao listar fotos (confira se o token tem acesso ao ${cfg.photosRepo}).`);
     }
     const list = await res.json();
+    const hasMeta = Array.isArray(list) && list.some(x => x.type === 'file' && x.name === 'meta.json');
+    if (hasMeta) await loadPhotoMeta();
+    else { photoMeta = {}; photoMetaSha = null; }
     photoItems = Array.isArray(list)
       ? list.filter(x => x.type === 'file' && /\.(jpe?g|png|webp)$/i.test(x.name))
       : [];
@@ -815,10 +865,13 @@ function renderPhotosGrid() {
   }
   empty.classList.add('hidden');
   photoItems.forEach(item => {
+    const info = photoMeta[item.name] || {};
+    const title = (info.title || '').trim() || photoTitleOf(item.name);
+    const caption = (info.caption || '').trim();
     const card = document.createElement('div');
     card.className = 'photo-card';
     const img = document.createElement('img');
-    img.alt = item.name;
+    img.alt = title;
     img.loading = 'lazy';
     img.src = item.download_url || '';
     img.onerror = async () => {
@@ -834,19 +887,57 @@ function renderPhotosGrid() {
     };
     const meta = document.createElement('div');
     meta.className = 'photo-meta';
-    const nm = document.createElement('span');
+    const nm = document.createElement('div');
     nm.className = 'photo-name';
-    nm.textContent = item.name.replace(/^\d+_/, '');
+    nm.textContent = title;
+    nm.title = title;
+    meta.appendChild(nm);
+    if (caption) {
+      const sub = document.createElement('div');
+      sub.className = 'photo-sub';
+      sub.textContent = caption;
+      sub.title = caption;
+      meta.appendChild(sub);
+    }
+    const acts = document.createElement('div');
+    acts.className = 'photo-actions';
+    const editBtn = document.createElement('button');
+    editBtn.className = 'btn sm';
+    editBtn.textContent = 'Título';
+    editBtn.onclick = () => editPhotoMeta(item, editBtn);
     const del = document.createElement('button');
     del.className = 'btn sm danger';
     del.textContent = 'Excluir';
     del.onclick = () => deletePhoto(item, del);
-    meta.appendChild(nm);
-    meta.appendChild(del);
+    acts.appendChild(editBtn);
+    acts.appendChild(del);
+    meta.appendChild(acts);
     card.appendChild(img);
     card.appendChild(meta);
     grid.appendChild(card);
   });
+}
+
+async function editPhotoMeta(item, btn) {
+  const cur = photoMeta[item.name] || {};
+  const nextTitle = prompt('Título da foto (deixe vazio para usar o nome do arquivo):', cur.title || photoTitleOf(item.name));
+  if (nextTitle === null) return;
+  const nextCaption = prompt('Legenda / subtítulo (opcional):', cur.caption || '');
+  if (nextCaption === null) return;
+  btn.disabled = true;
+  try {
+    const t = nextTitle.trim();
+    const c = nextCaption.trim();
+    if (t || c) photoMeta[item.name] = { title: t, caption: c };
+    else delete photoMeta[item.name];
+    await savePhotoMeta('Atualiza título da foto');
+    renderPhotosGrid();
+    showMsg('Título da foto salvo!', 'ok');
+  } catch (e) {
+    showMsg(e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function resizeImageToBase64(file) {
@@ -879,19 +970,26 @@ function resizeImageToBase64(file) {
 
 async function uploadSelectedPhotos() {
   const inp = document.getElementById('photoInput');
+  const titleInp = document.getElementById('photoTitleInput');
+  const captionInp = document.getElementById('photoCaptionInput');
   const files = Array.from(inp.files || []);
   if (!files.length) { showMsg('Escolha pelo menos uma foto primeiro.', 'warn'); return; }
+  const customTitle = (titleInp.value || '').trim();
+  const customCaption = (captionInp.value || '').trim();
   const btn = document.getElementById('uploadPhotosBtn');
   const st = document.getElementById('photoUploadStatus');
   btn.disabled = true;
   let okCount = 0;
+  let metaDirty = false;
   try {
+    if ((customTitle || customCaption) && !photoMetaSha) await loadPhotoMeta();
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       st.textContent = `Redimensionando e enviando ${i + 1} de ${files.length}: ${f.name}...`;
       const b64 = await resizeImageToBase64(f);
       const cleanName = f.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) || 'foto';
-      const path = `fotos/${Date.now()}_${cleanName}.jpg`;
+      const fileName = `${Date.now()}_${cleanName}.jpg`;
+      const path = `fotos/${fileName}`;
       const res = await ghPhotoReq('PUT', path, {
         message: 'Adiciona foto para a TV',
         content: b64
@@ -900,9 +998,19 @@ async function uploadSelectedPhotos() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message || `Erro ${res.status} ao enviar ${f.name}`);
       }
+      if (customTitle || customCaption) {
+        photoMeta[fileName] = { title: customTitle, caption: customCaption };
+        metaDirty = true;
+      }
       okCount++;
     }
+    if (metaDirty) {
+      st.textContent = 'Salvando título/legenda...';
+      await savePhotoMeta('Salva título e legenda das fotos');
+    }
     inp.value = '';
+    titleInp.value = '';
+    captionInp.value = '';
     st.textContent = '';
     showMsg(`${okCount} foto(s) enviada(s) para o repositório privado!`, 'ok');
     await loadPhotos(false);
@@ -915,7 +1023,8 @@ async function uploadSelectedPhotos() {
 }
 
 async function deletePhoto(item, btn) {
-  if (!confirm(`Excluir a foto "${item.name.replace(/^\d+_/, '')}"?`)) return;
+  const title = (photoMeta[item.name] && photoMeta[item.name].title) || photoTitleOf(item.name);
+  if (!confirm(`Excluir a foto "${title}"?`)) return;
   btn.disabled = true;
   try {
     const res = await ghPhotoReq('DELETE', item.path, {
@@ -925,6 +1034,10 @@ async function deletePhoto(item, btn) {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Erro ${res.status} ao excluir foto`);
+    }
+    if (photoMeta[item.name]) {
+      delete photoMeta[item.name];
+      await savePhotoMeta('Remove metadados de foto excluída').catch(() => {});
     }
     showMsg('Foto removida.', 'ok');
     await loadPhotos(false);
