@@ -78,6 +78,15 @@
   .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .inline { display: flex; gap: 8px; align-items: center; }
   .inline input { flex: 1; }
+  .swatches { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; padding: 0;
+    cursor: pointer; transition: transform .12s, border-color .12s;
+  }
+  .swatch.on { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 0 2px rgba(255,255,255,0.25); }
+  .kid-row { flex-wrap: wrap; }
+  .kid-row input { flex: 1; min-width: 140px; }
+  .kid-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
   .msg { padding: 10px 12px; border-radius: 10px; font-size: 0.88rem; margin-bottom: 12px; display: none; }
   .msg.show { display: block; }
   .msg.ok { background: rgba(52,211,153,0.15); border: 1px solid rgba(52,211,153,0.35); color: #a7f3d0; }
@@ -328,6 +337,23 @@ function kidName(kidId) {
   return k ? k.name : 'Sem responsável';
 }
 
+const KID_COLORS = [
+  { id: 'blue',   label: 'Azul',     hex: '#38bdf8', bg: 'rgba(56,189,248,0.18)' },
+  { id: 'pink',   label: 'Rosa',     hex: '#f472b6', bg: 'rgba(244,114,182,0.18)' },
+  { id: 'purple', label: 'Roxo',     hex: '#a78bfa', bg: 'rgba(167,139,250,0.18)' },
+  { id: 'green',  label: 'Verde',    hex: '#34d399', bg: 'rgba(52,211,153,0.18)' },
+  { id: 'orange', label: 'Laranja',  hex: '#fb923c', bg: 'rgba(251,146,60,0.18)' },
+  { id: 'teal',   label: 'Turquesa', hex: '#2dd4bf', bg: 'rgba(45,212,191,0.18)' },
+  { id: 'red',    label: 'Vermelho', hex: '#f87171', bg: 'rgba(248,113,113,0.18)' }
+];
+
+function kidColor(kidId) {
+  if (kidId === 'shared') return { hex: '#fbbf24', bg: 'rgba(251,191,36,0.18)' };
+  const k = (data.kids || []).find(x => x.id === kidId);
+  const c = k && KID_COLORS.find(x => x.id === k.color);
+  return c || KID_COLORS[0];
+}
+
 function renderToday() {
   const list = todayTasks();
   const doneMap = (status.date === todayStr() && status.done) ? status.done : {};
@@ -349,7 +375,8 @@ function renderToday() {
     const card = document.createElement('div');
     card.className = 'card';
     const gDone = items.filter(t => !!doneMap[t.id]).length;
-    card.innerHTML = `<h2>${esc(g.title)} <span class="badge ${gDone === items.length ? 'ok' : ''}">${gDone} / ${items.length}</span></h2>`;
+    const kc = kidColor(g.id);
+    card.innerHTML = `<h2><span><span class="kid-dot" style="background:${kc.hex}"></span>${esc(g.title)}</span> <span class="badge ${gDone === items.length ? 'ok' : ''}" style="${gDone === items.length ? '' : `background:${kc.bg};color:${kc.hex}`}">${gDone} / ${items.length}</span></h2>`;
     items.forEach(t => {
       const time = doneMap[t.id];
       const row = document.createElement('div');
@@ -402,7 +429,7 @@ function renderKids() {
   holder.innerHTML = '';
   (data.kids || []).forEach((k, idx) => {
     const row = document.createElement('div');
-    row.className = 'row';
+    row.className = 'row kid-row';
     const inp = document.createElement('input');
     inp.value = k.name;
     inp.onchange = () => {
@@ -411,6 +438,19 @@ function renderKids() {
       else inp.value = k.name;
     };
     row.appendChild(inp);
+    const sw = document.createElement('div');
+    sw.className = 'swatches';
+    const cur = k.color || 'blue';
+    KID_COLORS.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch' + (cur === c.id ? ' on' : '');
+      b.style.background = c.hex;
+      b.title = c.label;
+      b.onclick = () => { k.color = c.id; markDirty(); renderAll(); };
+      sw.appendChild(b);
+    });
+    row.appendChild(sw);
     const del = document.createElement('button');
     del.className = 'btn sm danger';
     del.textContent = 'Remover';
@@ -441,7 +481,9 @@ function addKid() {
   const inp = document.getElementById('newKidName');
   const name = inp.value.trim();
   if (!name) return;
-  data.kids.push({ id: 'k' + Date.now().toString(36), name });
+  const used = new Set((data.kids || []).map(k => k.color || 'blue'));
+  const nextColor = (KID_COLORS.find(c => !used.has(c.id)) || KID_COLORS[(data.kids || []).length % KID_COLORS.length]).id;
+  data.kids.push({ id: 'k' + Date.now().toString(36), name, color: nextColor });
   inp.value = '';
   markDirty();
   renderAll();
