@@ -101,6 +101,20 @@
   ol.steps { padding-left: 18px; margin: 8px 0 0; font-size: 0.88rem; color: var(--muted); }
   ol.steps li { margin-bottom: 6px; }
   code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 5px; font-size: 0.86em; }
+  .notice-box {
+    background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.35); color: #fde68a;
+    border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 0.95rem; font-weight: 500;
+  }
+  .notice-box strong { color: #fbbf24; margin-right: 6px; }
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .photo-card {
+    background: var(--card2); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .photo-card img { width: 100%; height: 112px; object-fit: cover; background: #0c0e14; display: block; }
+  .photo-meta { padding: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.78rem; color: var(--muted); }
+  .photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  input[type="file"] { padding: 8px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -116,12 +130,14 @@
   <div class="tabs">
     <button id="tabHoje" class="active" onclick="showTab('hoje')">Hoje</button>
     <button id="tabEditar" onclick="showTab('editar')">Editar Tarefas</button>
+    <button id="tabFotos" onclick="showTab('fotos')">Fotos</button>
     <button id="tabConfig" onclick="showTab('config')">Configurar</button>
   </div>
 
   <div id="alert" class="msg"></div>
 
   <section id="viewHoje">
+    <div id="todayNotice" class="notice-box hidden"></div>
     <div class="card">
       <h2>Progresso de hoje <span class="badge" id="progressBadge">0 / 0</span></h2>
       <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
@@ -131,6 +147,15 @@
   </section>
 
   <section id="viewEditar" class="hidden">
+    <div class="card">
+      <h2>Aviso do dia (opcional)</h2>
+      <label for="noticeInput">Recado exibido na TV junto com as tarefas</label>
+      <div class="inline">
+        <input type="text" id="noticeInput" placeholder="Ex.: Hoje tem natação às 16h!" oninput="updateNotice(this.value)">
+        <button class="btn" type="button" onclick="clearNotice()">Limpar</button>
+      </div>
+    </div>
+
     <div class="card">
       <h2>Filhos</h2>
       <div id="kidsList"></div>
@@ -170,11 +195,33 @@
     </div>
   </section>
 
+  <section id="viewFotos" class="hidden">
+    <div class="card">
+      <h2>Enviar fotos para a TV <span class="badge" id="photosCountBadge">0</span></h2>
+      <div class="sub">Repositório privado: <code id="photosRepoLabel">urubicisuporteinf-dot/tv-foto</code>. As imagens são reduzidas automaticamente para até 1920×1080 antes de enviar.</div>
+      <label for="photoInput">Escolher fotos do aparelho</label>
+      <input type="file" id="photoInput" accept="image/*" multiple>
+      <div class="actions" style="margin-top:12px">
+        <button class="btn primary" id="uploadPhotosBtn" onclick="uploadSelectedPhotos()">Enviar para o GitHub</button>
+        <button class="btn" type="button" onclick="loadPhotos(true)">Atualizar lista</button>
+      </div>
+      <div class="sub" id="photoUploadStatus" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Fotos no descanso de tela</h2>
+      <div id="photosGrid" class="photo-grid"></div>
+      <div id="photosEmpty" class="sub">Nenhuma foto enviada ainda.</div>
+    </div>
+  </section>
+
   <section id="viewConfig" class="hidden">
     <div class="card">
       <h2>Conexão com o GitHub</h2>
-      <label for="cfgRepo">Repositório (usuário/repositório)</label>
+      <label for="cfgRepo">Repositório das tarefas (usuário/repositório)</label>
       <input type="text" id="cfgRepo" placeholder="urubicisuporteinf-dot/tv-tarefas">
+      <label for="cfgPhotosRepo">Repositório privado das fotos (usuário/repositório)</label>
+      <input type="text" id="cfgPhotosRepo" placeholder="urubicisuporteinf-dot/tv-foto">
       <label for="cfgToken">GitHub Fine-grained Token (salvo só neste navegador)</label>
       <div class="inline">
         <input type="password" id="cfgToken" placeholder="github_pat_...">
@@ -187,13 +234,12 @@
     </div>
 
     <div class="card">
-      <h2>Como criar seu token do GitHub</h2>
+      <h2>Como criar ou ajustar seu token do GitHub</h2>
       <ol class="steps">
         <li>Abra <strong>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong>.</li>
-        <li>Clique em <strong>Generate new token</strong>, dê um nome (ex.: <code>tv-tarefas</code>) e escolha expiração (ex.: 1 ano).</li>
-        <li>Em <strong>Repository access</strong>, selecione <strong>Only select repositories</strong> e marque apenas <code>tv-tarefas</code>.</li>
-        <li>Em <strong>Permissions → Repository permissions → Contents</strong>, marque <strong>Read and write</strong>.</li>
-        <li>Gere o token e cole acima (e também em <code>tasks_token=</code> no computador da TV, se quiser ver as marcações da TV aqui no celular).</li>
+        <li>Edite seu token (ou crie um novo) e em <strong>Repository access</strong> selecione <strong>Only select repositories</strong> marcando <code>tv-tarefas</code> e <code>tv-foto</code>.</li>
+        <li>Em <strong>Permissions → Repository permissions → Contents</strong>, deixe <strong>Read and write</strong>.</li>
+        <li>Salve o token (se for novo, cole acima e também em <code>tasks_token=</code> no computador da TV).</li>
       </ol>
     </div>
   </section>
@@ -229,9 +275,16 @@ function defaultRepo() {
   return 'urubicisuporteinf-dot/tv-tarefas';
 }
 
+function defaultPhotosRepo() {
+  const repo = localStorage.getItem('tvt.repo') || defaultRepo();
+  const owner = repo.split('/')[0] || 'urubicisuporteinf-dot';
+  return owner + '/tv-foto';
+}
+
 function getCfg() {
   return {
     repo: localStorage.getItem('tvt.repo') || defaultRepo(),
+    photosRepo: localStorage.getItem('tvt.photosRepo') || defaultPhotosRepo(),
     token: localStorage.getItem('tvt.token') || ''
   };
 }
@@ -244,10 +297,11 @@ function showMsg(text, kind) {
 function hideMsg() { document.getElementById('alert').className = 'msg'; }
 
 function showTab(name) {
-  ['hoje', 'editar', 'config'].forEach(t => {
+  ['hoje', 'editar', 'fotos', 'config'].forEach(t => {
     document.getElementById('view' + t[0].toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== name);
     document.getElementById('tab' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === name);
   });
+  if (name === 'fotos') loadPhotos(false);
 }
 
 function b64EncodeUnicode(str) {
@@ -298,6 +352,8 @@ async function loadAll(manual) {
   document.getElementById('todayLabel').textContent = `${DAY_FULL[d.getDay()]}, ${d.getDate()} de ${MONTH_NAMES[d.getMonth()]}`;
   const cfg = getCfg();
   document.getElementById('cfgRepo').value = cfg.repo;
+  document.getElementById('cfgPhotosRepo').value = cfg.photosRepo;
+  document.getElementById('photosRepoLabel').textContent = cfg.photosRepo;
   document.getElementById('cfgToken').value = cfg.token;
   try {
     const [df, sf] = await Promise.all([ghGetFile('data.json'), ghGetFile('status.json')]);
@@ -631,8 +687,11 @@ function toggleTokenVis() {
 
 async function saveConfig() {
   const repo = document.getElementById('cfgRepo').value.trim();
+  const photosRepo = document.getElementById('cfgPhotosRepo').value.trim();
   const token = document.getElementById('cfgToken').value.trim();
   if (repo) localStorage.setItem('tvt.repo', repo);
+  if (photosRepo) localStorage.setItem('tvt.photosRepo', photosRepo);
+  else localStorage.removeItem('tvt.photosRepo');
   if (token) localStorage.setItem('tvt.token', token);
   else localStorage.removeItem('tvt.token');
   await loadAll(true);
@@ -649,7 +708,229 @@ function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+function renderNotice() {
+  const msg = String(data.notice || '').trim();
+  const box = document.getElementById('todayNotice');
+  if (msg) {
+    box.innerHTML = `<strong>Aviso:</strong>${esc(msg)}`;
+    box.classList.remove('hidden');
+  } else {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+  }
+  const inp = document.getElementById('noticeInput');
+  if (inp && document.activeElement !== inp) inp.value = data.notice || '';
+}
+
+function updateNotice(val) {
+  data.notice = val.trim();
+  markDirty();
+  renderNotice();
+}
+
+function clearNotice() {
+  data.notice = '';
+  document.getElementById('noticeInput').value = '';
+  markDirty();
+  renderNotice();
+}
+
+let photoItems = [];
+
+async function ghPhotoReq(method, path, bodyObj) {
+  const cfg = getCfg();
+  if (!cfg.photosRepo) throw new Error('Configure o repositório das fotos na aba Configurar.');
+  if (!cfg.token) throw new Error('Configure seu Token do GitHub na aba Configurar.');
+  const url = `https://api.github.com/repos/${cfg.photosRepo}/contents/${path}` + (method === 'GET' ? `?t=${Date.now()}` : '');
+  const headers = {
+    'Accept': 'application/vnd.github+json',
+    'Authorization': 'Bearer ' + cfg.token
+  };
+  if (bodyObj) headers['Content-Type'] = 'application/json';
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: bodyObj ? JSON.stringify(bodyObj) : undefined
+  });
+  return res;
+}
+
+async function loadPhotos(manual) {
+  const cfg = getCfg();
+  document.getElementById('photosRepoLabel').textContent = cfg.photosRepo;
+  const grid = document.getElementById('photosGrid');
+  const empty = document.getElementById('photosEmpty');
+  const badge = document.getElementById('photosCountBadge');
+  if (!cfg.token) {
+    photoItems = [];
+    grid.innerHTML = '';
+    badge.textContent = '0';
+    empty.textContent = 'Configure seu Token do GitHub na aba Configurar para ver e enviar fotos.';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.textContent = 'Carregando fotos...';
+  empty.classList.remove('hidden');
+  try {
+    const res = await ghPhotoReq('GET', 'fotos');
+    if (res.status === 404) {
+      photoItems = [];
+      renderPhotosGrid();
+      if (manual) showMsg('Nenhuma foto ainda no repositório.', 'ok');
+      return;
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Erro ${res.status} ao listar fotos (confira se o token tem acesso ao ${cfg.photosRepo}).`);
+    }
+    const list = await res.json();
+    photoItems = Array.isArray(list)
+      ? list.filter(x => x.type === 'file' && /\.(jpe?g|png|webp)$/i.test(x.name))
+      : [];
+    renderPhotosGrid();
+    if (manual) showMsg(`${photoItems.length} foto(s) carregada(s)!`, 'ok');
+  } catch (e) {
+    photoItems = [];
+    grid.innerHTML = '';
+    badge.textContent = '0';
+    empty.textContent = e.message;
+    empty.classList.remove('hidden');
+  }
+}
+
+function renderPhotosGrid() {
+  const grid = document.getElementById('photosGrid');
+  const empty = document.getElementById('photosEmpty');
+  document.getElementById('photosCountBadge').textContent = String(photoItems.length);
+  grid.innerHTML = '';
+  if (!photoItems.length) {
+    empty.textContent = 'Nenhuma foto enviada ainda.';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  photoItems.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'photo-card';
+    const img = document.createElement('img');
+    img.alt = item.name;
+    img.loading = 'lazy';
+    img.src = item.download_url || '';
+    img.onerror = async () => {
+      if (img.dataset.retried) return;
+      img.dataset.retried = '1';
+      try {
+        const r = await ghPhotoReq('GET', item.path);
+        if (r.ok) {
+          const j = await r.json();
+          if (j.content) img.src = 'data:image/jpeg;base64,' + j.content.replace(/\s+/g, '');
+        }
+      } catch (_) {}
+    };
+    const meta = document.createElement('div');
+    meta.className = 'photo-meta';
+    const nm = document.createElement('span');
+    nm.className = 'photo-name';
+    nm.textContent = item.name.replace(/^\d+_/, '');
+    const del = document.createElement('button');
+    del.className = 'btn sm danger';
+    del.textContent = 'Excluir';
+    del.onclick = () => deletePhoto(item, del);
+    meta.appendChild(nm);
+    meta.appendChild(del);
+    card.appendChild(img);
+    card.appendChild(meta);
+    grid.appendChild(card);
+  });
+}
+
+function resizeImageToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler ' + file.name));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagem inválida: ' + file.name));
+      img.onload = () => {
+        const maxW = 1920, maxH = 1080;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        const scale = Math.min(1, maxW / w, maxH / h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        resolve(dataUrl.split(',')[1]);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadSelectedPhotos() {
+  const inp = document.getElementById('photoInput');
+  const files = Array.from(inp.files || []);
+  if (!files.length) { showMsg('Escolha pelo menos uma foto primeiro.', 'warn'); return; }
+  const btn = document.getElementById('uploadPhotosBtn');
+  const st = document.getElementById('photoUploadStatus');
+  btn.disabled = true;
+  let okCount = 0;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      st.textContent = `Redimensionando e enviando ${i + 1} de ${files.length}: ${f.name}...`;
+      const b64 = await resizeImageToBase64(f);
+      const cleanName = f.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) || 'foto';
+      const path = `fotos/${Date.now()}_${cleanName}.jpg`;
+      const res = await ghPhotoReq('PUT', path, {
+        message: 'Adiciona foto para a TV',
+        content: b64
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `Erro ${res.status} ao enviar ${f.name}`);
+      }
+      okCount++;
+    }
+    inp.value = '';
+    st.textContent = '';
+    showMsg(`${okCount} foto(s) enviada(s) para o repositório privado!`, 'ok');
+    await loadPhotos(false);
+  } catch (e) {
+    st.textContent = '';
+    showMsg(e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deletePhoto(item, btn) {
+  if (!confirm(`Excluir a foto "${item.name.replace(/^\d+_/, '')}"?`)) return;
+  btn.disabled = true;
+  try {
+    const res = await ghPhotoReq('DELETE', item.path, {
+      message: 'Remove foto da TV',
+      sha: item.sha
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Erro ${res.status} ao excluir foto`);
+    }
+    showMsg('Foto removida.', 'ok');
+    await loadPhotos(false);
+  } catch (e) {
+    btn.disabled = false;
+    showMsg(e.message, 'err');
+  }
+}
+
 function renderAll() {
+  renderNotice();
   renderKids();
   renderDaysPicker();
   renderToday();
