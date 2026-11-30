@@ -198,7 +198,7 @@
   <section id="viewFotos" class="hidden">
     <div class="card">
       <h2>Enviar fotos para a TV <span class="badge" id="photosCountBadge">0</span></h2>
-      <div class="sub">Repositório privado: <code id="photosRepoLabel">urubicisuporteinf-dot/tv-foto</code>. As imagens são reduzidas automaticamente para até 1920×1080 antes de enviar.</div>
+      <div class="sub">Repositório privado: <code id="photosRepoLabel">urubicisuporteinf-dot/tv-fotos</code>. As imagens são reduzidas automaticamente para até 1920×1080 antes de enviar.</div>
       <label for="photoInput">Escolher fotos do aparelho</label>
       <input type="file" id="photoInput" accept="image/*" multiple>
       <div class="actions" style="margin-top:12px">
@@ -221,7 +221,7 @@
       <label for="cfgRepo">Repositório das tarefas (usuário/repositório)</label>
       <input type="text" id="cfgRepo" placeholder="urubicisuporteinf-dot/tv-tarefas">
       <label for="cfgPhotosRepo">Repositório privado das fotos (usuário/repositório)</label>
-      <input type="text" id="cfgPhotosRepo" placeholder="urubicisuporteinf-dot/tv-foto">
+      <input type="text" id="cfgPhotosRepo" placeholder="urubicisuporteinf-dot/tv-fotos">
       <label for="cfgToken">GitHub Fine-grained Token (salvo só neste navegador)</label>
       <div class="inline">
         <input type="password" id="cfgToken" placeholder="github_pat_...">
@@ -237,7 +237,7 @@
       <h2>Como criar ou ajustar seu token do GitHub</h2>
       <ol class="steps">
         <li>Abra <strong>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens</strong>.</li>
-        <li>Edite seu token (ou crie um novo) e em <strong>Repository access</strong> selecione <strong>Only select repositories</strong> marcando <code>tv-tarefas</code> e <code>tv-foto</code>.</li>
+        <li>Edite seu token (ou crie um novo) e em <strong>Repository access</strong> selecione <strong>Only select repositories</strong> marcando <code>tv-tarefas</code> e <code>tv-fotos</code>.</li>
         <li>Em <strong>Permissions → Repository permissions → Contents</strong>, deixe <strong>Read and write</strong>.</li>
         <li>Salve o token (se for novo, cole acima e também em <code>tasks_token=</code> no computador da TV).</li>
       </ol>
@@ -278,13 +278,18 @@ function defaultRepo() {
 function defaultPhotosRepo() {
   const repo = localStorage.getItem('tvt.repo') || defaultRepo();
   const owner = repo.split('/')[0] || 'urubicisuporteinf-dot';
-  return owner + '/tv-foto';
+  return owner + '/tv-fotos';
 }
 
 function getCfg() {
+  let photosRepo = localStorage.getItem('tvt.photosRepo') || '';
+  if (photosRepo === 'urubicisuporteinf-dot/tv-foto') {
+    photosRepo = 'urubicisuporteinf-dot/tv-fotos';
+    localStorage.setItem('tvt.photosRepo', photosRepo);
+  }
   return {
     repo: localStorage.getItem('tvt.repo') || defaultRepo(),
-    photosRepo: localStorage.getItem('tvt.photosRepo') || defaultPhotosRepo(),
+    photosRepo: photosRepo || defaultPhotosRepo(),
     token: localStorage.getItem('tvt.token') || ''
   };
 }
