@@ -2,22 +2,26 @@
   "kids": [
     {
       "id": "k1",
-      "name": "Arthur"
+      "name": "Arthur",
+      "role": "kid"
     },
     {
       "id": "k2",
       "name": "Alice",
-      "color": "pink"
+      "color": "pink",
+      "role": "kid"
     },
     {
       "id": "kmx2qtfz4",
       "name": "Mamãe",
-      "color": "purple"
+      "color": "purple",
+      "role": "parent"
     },
     {
       "id": "kmx2qtm05",
       "name": "Papai",
-      "color": "teal"
+      "color": "teal",
+      "role": "parent"
     }
   ],
   "tasks": [

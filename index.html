@@ -86,6 +86,10 @@
   .swatch.on { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 0 2px rgba(255,255,255,0.25); }
   .kid-row { flex-wrap: wrap; }
   .kid-row input { flex: 1; min-width: 140px; }
+  .role-select { width: auto; min-width: 118px; padding: 7px 10px; font-size: 0.88rem; }
+  .role-badge { font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; background: rgba(129,140,248,0.18); color: #c7d2fe; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+  .role-badge.kid { background: rgba(251,191,36,0.16); color: #fde68a; }
+  .member-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .kid-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
   .msg { padding: 10px 12px; border-radius: 10px; font-size: 0.88rem; margin-bottom: 12px; display: none; }
   .msg.show { display: block; }
@@ -159,10 +163,14 @@
     </div>
 
     <div class="card">
-      <h2>Filhos</h2>
+      <h2>Família / Perfis</h2>
       <div id="kidsList"></div>
-      <div class="inline" style="margin-top:10px">
-        <input type="text" id="newKidName" placeholder="Nome do filho (ex.: Pedro)">
+      <div class="inline" style="margin-top:10px;flex-wrap:wrap">
+        <input type="text" id="newKidName" placeholder="Nome (ex.: Pedro ou Mamãe)" style="min-width:160px">
+        <select id="newKidRole" class="role-select">
+          <option value="kid">Filho(a)</option>
+          <option value="parent">Pais</option>
+        </select>
         <button class="btn primary" onclick="addKid()">Adicionar</button>
       </div>
     </div>
@@ -399,8 +407,30 @@ function todayTasks() {
   return (data.tasks || []).filter(t => t.active !== false && (!t.days || !t.days.length || t.days.includes(dow)));
 }
 
+function roleOf(k) {
+  return (k && k.role === 'parent') ? 'parent' : 'kid';
+}
+
+function roleLabel(role) {
+  return role === 'parent' ? 'Pais' : 'Filho(a)';
+}
+
+function isGroupKid(kidId) {
+  return kidId === 'shared' || kidId === 'shared_parents' || kidId === 'shared_all';
+}
+
+function groupMembers(kidId) {
+  const list = data.kids || [];
+  if (kidId === 'shared_parents') return list.filter(k => roleOf(k) === 'parent');
+  if (kidId === 'shared_all') return list.slice();
+  if (kidId === 'shared') return list.filter(k => roleOf(k) === 'kid');
+  return [];
+}
+
 function kidName(kidId) {
-  if (kidId === 'shared') return 'Em conjunto';
+  if (kidId === 'shared') return 'Em conjunto (Filhos)';
+  if (kidId === 'shared_parents') return 'Em conjunto (Pais)';
+  if (kidId === 'shared_all') return 'Em conjunto (Todos)';
   const k = (data.kids || []).find(x => x.id === kidId);
   return k ? k.name : 'Sem responsável';
 }
@@ -417,45 +447,110 @@ const KID_COLORS = [
 
 function kidColor(kidId) {
   if (kidId === 'shared') return { hex: '#fbbf24', bg: 'rgba(251,191,36,0.18)' };
+  if (kidId === 'shared_parents') return { hex: '#818cf8', bg: 'rgba(129,140,248,0.18)' };
+  if (kidId === 'shared_all') return { hex: '#2dd4bf', bg: 'rgba(45,212,191,0.18)' };
   const k = (data.kids || []).find(x => x.id === kidId);
   const c = k && KID_COLORS.find(x => x.id === k.color);
   return c || KID_COLORS[0];
 }
 
+function taskCompletion(task, rawVal) {
+  const gid = task.kid || 'shared';
+  const shared = isGroupKid(gid);
+  const members = shared ? groupMembers(gid) : [];
+  if (shared && members.length) {
+    const by = {};
+    if (typeof rawVal === 'string' && rawVal) {
+      members.forEach(m => { by[m.id] = rawVal; });
+    } else if (rawVal && typeof rawVal === 'object') {
+      members.forEach(m => { if (rawVal[m.id]) by[m.id] = rawVal[m.id]; });
+    }
+    let count = 0;
+    let lastTime = '';
+    members.forEach(m => {
+      if (by[m.id]) {
+        count++;
+        if (!lastTime || by[m.id] > lastTime) lastTime = by[m.id];
+      }
+    });
+    const done = count === members.length;
+    return { done, time: done ? lastTime : '', count, total: members.length, by, members };
+  }
+  if (typeof rawVal === 'string' && rawVal) return { done: true, time: rawVal, count: 1, total: 1, by: {}, members: [] };
+  if (rawVal && typeof rawVal === 'object') {
+    const times = Object.values(rawVal).filter(Boolean).sort();
+    if (times.length) return { done: true, time: times[times.length - 1], count: 1, total: 1, by: rawVal, members: [] };
+  }
+  return { done: false, time: '', count: 0, total: 1, by: {}, members: [] };
+}
+
 function renderToday() {
   const list = todayTasks();
   const doneMap = (status.date === todayStr() && status.done) ? status.done : {};
+  const compMap = {};
   let doneCount = 0;
-  list.forEach(t => { if (doneMap[t.id]) doneCount++; });
+  list.forEach(t => {
+    const c = taskCompletion(t, doneMap[t.id]);
+    compMap[t.id] = c;
+    if (c.done) doneCount++;
+  });
   const badge = document.getElementById('progressBadge');
   badge.textContent = `${doneCount} / ${list.length}`;
   badge.className = 'badge' + (list.length && doneCount === list.length ? ' ok' : '');
   document.getElementById('progressFill').style.width = list.length ? Math.round((doneCount / list.length) * 100) + '%' : '0%';
 
-  const groups = [{ id: 'shared', title: 'Em conjunto' }].concat((data.kids || []).map(k => ({ id: k.id, title: k.name })));
+  const groups = [
+    { id: 'shared', title: 'Em conjunto (Filhos)' },
+    { id: 'shared_parents', title: 'Em conjunto (Pais)' },
+    { id: 'shared_all', title: 'Em conjunto (Todos)' }
+  ].concat((data.kids || []).map(k => ({ id: k.id, title: k.name, role: roleOf(k) })));
   const holder = document.getElementById('todayList');
   holder.innerHTML = '';
   const hasToken = !!getCfg().token;
 
   groups.forEach(g => {
-    const items = list.filter(t => t.kid === g.id);
+    const items = list.filter(t => (t.kid || 'shared') === g.id);
     if (!items.length) return;
     const card = document.createElement('div');
     card.className = 'card';
-    const gDone = items.filter(t => !!doneMap[t.id]).length;
+    const gDone = items.filter(t => compMap[t.id].done).length;
     const kc = kidColor(g.id);
-    card.innerHTML = `<h2><span><span class="kid-dot" style="background:${kc.hex}"></span>${esc(g.title)}</span> <span class="badge ${gDone === items.length ? 'ok' : ''}" style="${gDone === items.length ? '' : `background:${kc.bg};color:${kc.hex}`}">${gDone} / ${items.length}</span></h2>`;
+    const roleTag = g.role ? `<span class="role-badge ${g.role === 'kid' ? 'kid' : ''}">${roleLabel(g.role)}</span>` : '';
+    card.innerHTML = `<h2><span><span class="kid-dot" style="background:${kc.hex}"></span>${esc(g.title)}${roleTag}</span> <span class="badge ${gDone === items.length ? 'ok' : ''}" style="${gDone === items.length ? '' : `background:${kc.bg};color:${kc.hex}`}">${gDone} / ${items.length}</span></h2>`;
     items.forEach(t => {
-      const time = doneMap[t.id];
+      const c = compMap[t.id];
       const row = document.createElement('div');
-      row.className = 'row' + (time ? ' done' : '');
-      row.innerHTML = `<div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${time ? 'Concluída às ' + esc(time) : 'Pendente'}</div></div>`;
+      row.className = 'row' + (c.done ? ' done' : '');
+      let metaText = 'Pendente';
+      if (c.members.length) {
+        if (c.done) metaText = 'Concluída por todos às ' + esc(c.time);
+        else if (c.count > 0) metaText = `${c.count} de ${c.total} concluíram`;
+        else metaText = `Pendente (0 de ${c.total})`;
+      } else if (c.done) {
+        metaText = 'Concluída às ' + esc(c.time);
+      }
+      row.innerHTML = `<div class="row-main"><div class="row-title">${esc(t.title)}</div><div class="row-meta">${metaText}</div></div>`;
       if (hasToken) {
-        const b = document.createElement('button');
-        b.className = 'btn sm ' + (time ? '' : 'ok');
-        b.textContent = time ? 'Desfazer' : 'Feita';
-        b.onclick = () => toggleDoneFromPhone(t.id);
-        row.appendChild(b);
+        if (c.members.length > 1) {
+          const wrap = document.createElement('div');
+          wrap.className = 'member-btns';
+          c.members.forEach(m => {
+            const mt = c.by[m.id] || '';
+            const b = document.createElement('button');
+            b.className = 'btn sm ' + (mt ? 'ok' : '');
+            b.textContent = (mt ? '✓ ' : '') + m.name + (mt ? ' ' + mt : '');
+            b.onclick = () => toggleDoneFromPhone(t.id, m.id);
+            wrap.appendChild(b);
+          });
+          row.appendChild(wrap);
+        } else {
+          const onlyId = c.members.length === 1 ? c.members[0].id : null;
+          const b = document.createElement('button');
+          b.className = 'btn sm ' + (c.done ? '' : 'ok');
+          b.textContent = c.done ? 'Desfazer' : 'Feita';
+          b.onclick = () => toggleDoneFromPhone(t.id, onlyId);
+          row.appendChild(b);
+        }
       }
       card.appendChild(row);
     });
@@ -467,7 +562,7 @@ function renderToday() {
   }
 }
 
-async function toggleDoneFromPhone(taskId) {
+async function toggleDoneFromPhone(taskId, memberId) {
   try {
     const sf = await ghGetFile('status.json');
     status = sf.json;
@@ -476,8 +571,22 @@ async function toggleDoneFromPhone(taskId) {
   const today = todayStr();
   if (status.date !== today) status = { date: today, done: {} };
   if (!status.done) status.done = {};
-  if (status.done[taskId]) delete status.done[taskId];
-  else status.done[taskId] = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (memberId) {
+    const task = (data.tasks || []).find(t => t.id === taskId) || { kid: 'shared' };
+    const members = groupMembers(task.kid || 'shared');
+    let map = {};
+    const cur = status.done[taskId];
+    if (typeof cur === 'string' && cur) members.forEach(m => { map[m.id] = cur; });
+    else if (cur && typeof cur === 'object') map = Object.assign({}, cur);
+    if (map[memberId]) delete map[memberId];
+    else map[memberId] = now;
+    if (Object.keys(map).length) status.done[taskId] = map;
+    else delete status.done[taskId];
+  } else {
+    if (status.done[taskId]) delete status.done[taskId];
+    else status.done[taskId] = now;
+  }
   renderToday();
   try {
     statusSha = await ghPutFile('status.json', status, statusSha, 'Atualiza status de tarefas');
@@ -506,6 +615,18 @@ function renderKids() {
       else inp.value = k.name;
     };
     row.appendChild(inp);
+
+    const roleSel = document.createElement('select');
+    roleSel.className = 'role-select';
+    roleSel.innerHTML = '<option value="kid">Filho(a)</option><option value="parent">Pais</option>';
+    roleSel.value = roleOf(k);
+    roleSel.onchange = () => {
+      k.role = roleSel.value;
+      markDirty();
+      renderAll();
+    };
+    row.appendChild(roleSel);
+
     const sw = document.createElement('div');
     sw.className = 'swatches';
     const cur = k.color || 'blue';
@@ -523,8 +644,9 @@ function renderKids() {
     del.className = 'btn sm danger';
     del.textContent = 'Remover';
     del.onclick = () => {
-      if (!confirm(`Remover "${k.name}"? As tarefas dele passarão para "Em conjunto".`)) return;
-      (data.tasks || []).forEach(t => { if (t.kid === k.id) t.kid = 'shared'; });
+      const fallback = roleOf(k) === 'parent' ? 'shared_parents' : 'shared';
+      if (!confirm(`Remover "${k.name}"? As tarefas dele passarão para "${kidName(fallback)}".`)) return;
+      (data.tasks || []).forEach(t => { if (t.kid === k.id) t.kid = fallback; });
       data.kids.splice(idx, 1);
       markDirty();
       renderAll();
@@ -535,11 +657,13 @@ function renderKids() {
 
   const sel = document.getElementById('taskKidSelect');
   const prev = sel.value;
-  sel.innerHTML = '<option value="shared">Em conjunto (todos)</option>';
+  sel.innerHTML = '<option value="shared">Em conjunto — Filhos</option>'
+    + '<option value="shared_parents">Em conjunto — Pais</option>'
+    + '<option value="shared_all">Em conjunto — Todos</option>';
   (data.kids || []).forEach(k => {
     const opt = document.createElement('option');
     opt.value = k.id;
-    opt.textContent = k.name;
+    opt.textContent = `${k.name} (${roleLabel(roleOf(k))})`;
     sel.appendChild(opt);
   });
   if (prev) sel.value = prev;
@@ -547,11 +671,13 @@ function renderKids() {
 
 function addKid() {
   const inp = document.getElementById('newKidName');
+  const roleSel = document.getElementById('newKidRole');
   const name = inp.value.trim();
   if (!name) return;
+  const role = (roleSel && roleSel.value === 'parent') ? 'parent' : 'kid';
   const used = new Set((data.kids || []).map(k => k.color || 'blue'));
   const nextColor = (KID_COLORS.find(c => !used.has(c.id)) || KID_COLORS[(data.kids || []).length % KID_COLORS.length]).id;
-  data.kids.push({ id: 'k' + Date.now().toString(36), name, color: nextColor });
+  data.kids.push({ id: 'k' + Date.now().toString(36), name, color: nextColor, role });
   inp.value = '';
   markDirty();
   renderAll();
